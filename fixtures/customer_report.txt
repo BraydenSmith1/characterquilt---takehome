@@ -5,3 +5,9 @@ Kit I selected.
 
 I also retried once and the run never finished. Can you determine what we can
 actually trust here and fix the class of failure rather than this one output?
+
+notes:
+customer ordered 3 ads and 1 lp per company for 5 companies. should be 15 ads and 5 lps
+2 acme campaigns?
+1 wrong brand kit?
+1 failed run?

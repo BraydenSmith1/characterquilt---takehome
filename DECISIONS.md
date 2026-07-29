@@ -2,7 +2,7 @@
 
 Short notes are fine. Fill this in before you submit.
 
-- Time actually spent: 1:25 MST - 3:15 MST
+- Time actually spent: 1:25 MST - 3:25 MST
 - What changed between your roadmap and what you shipped: I intially thought the looping error lived entirely in failure-traces but it turned out to be in the build_campaign_plan function
 - What you had the coding agent do, and where you overrode it: It's little recommendations at the end were leading me down its recommended path whereas the logical next step for me were in a different direction
 - What you chose not to fix: I'm deciding to stay with collapsing accounts into sets rather than "deduping" them on the front end. I feel like the latter is more robust but I'm out of time and don't want to change the whole interface

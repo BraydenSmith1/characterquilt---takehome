@@ -1,6 +1,7 @@
 # Submission
 
-- Transcript (file or link):
+- Transcript (file or link): find at raw transcript at: transcript/implementation-session-30e791ce.jsonl
+
 - `make demo` output:
 PYTHONPATH=src python3 demo.py
 {
