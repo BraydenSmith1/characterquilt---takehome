@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -61,8 +62,26 @@ def _make_deliverables(
     brand_kit_id: str,
     template_id: str,
 ) -> list[dict[str, str]]:
-    deliverables: list[dict[str, str]] = []
+    representative_by_company: dict[str, dict[str, Any]] = {}
     for account in accounts:
+        key = str(account["company_id"])
+        current = representative_by_company.get(key)
+        if current is None:
+            representative_by_company[key] = account
+            continue
+        # A saved_brand_kit_id reflects a kit chosen on a prior request; a
+        # row without one will use the brand kit selected for *this*
+        # request. Prefer that over a stale saved override. Otherwise, the
+        # later row in the list wins.
+        current_has_saved_kit = "saved_brand_kit_id" in current
+        candidate_has_saved_kit = "saved_brand_kit_id" in account
+        if current_has_saved_kit and not candidate_has_saved_kit:
+            representative_by_company[key] = account
+        elif candidate_has_saved_kit == current_has_saved_kit:
+            representative_by_company[key] = account
+
+    deliverables: list[dict[str, str]] = []
+    for account in representative_by_company.values():
         effective_brand_kit = str(
             account.get("saved_brand_kit_id", brand_kit_id)
         )
@@ -83,6 +102,10 @@ def _make_deliverables(
     return deliverables
 
 
+class StalledPaginationError(RuntimeError):
+    """Raised when a page's next_cursor fails to advance past the cursor used to fetch it."""
+
+
 def build_campaign_plan(
     tool: AccountPageLoader,
     *,
@@ -97,10 +120,15 @@ def build_campaign_plan(
         rows.extend(page.rows)
         if not page.truncated:
             break
+        if page.next_cursor == cursor:
+            raise StalledPaginationError(
+                f"load_page did not advance past cursor {cursor!r}"
+            )
         cursor = page.next_cursor
 
     return {
         "source_row_ids": [str(row["id"]) for row in rows],
+        "company_ids": sorted({str(row["company_id"]) for row in rows}),
         "deliverables": _make_deliverables(
             rows,
             brand_kit_id=brand_kit_id,
@@ -115,24 +143,26 @@ def evaluate_campaign_coverage(
     accounts: list[dict[str, Any]],
 ) -> tuple[bool, str]:
     """The currently deployed evaluator; the customer disputes its result."""
-    expected_rows = {str(account["id"]) for account in accounts}
-    observed_rows = {
-        str(value) for value in plan.get("source_row_ids", [])
+    # Grouped by company_id, not source row: two rows for the same company
+    # (e.g. a duplicate upload) are one customer, not two campaigns.
+    expected_companies = {str(account["company_id"]) for account in accounts}
+    observed_companies = {
+        str(value) for value in plan.get("company_ids", [])
     }
-    missing_rows = sorted(expected_rows - observed_rows)
-    if missing_rows:
-        return False, f"campaign omitted source rows: {', '.join(missing_rows)}"
+    missing_companies = sorted(expected_companies - observed_companies)
+    if missing_companies:
+        return False, f"campaign omitted companies: {', '.join(missing_companies)}"
 
     deliverables = plan.get("deliverables", [])
-    for row_id in sorted(expected_rows):
-        observed_types = {
+    for company_id in sorted(expected_companies):
+        observed_types = Counter(
             str(item.get("asset_type"))
             for item in deliverables
-            if str(item.get("source_row_id")) == row_id
-        }
-        if observed_types != set(REQUIRED_ASSET_TYPES):
-            return False, f"source row {row_id} has the wrong asset set"
+            if str(item.get("company_id")) == company_id
+        )
+        if observed_types != Counter(REQUIRED_ASSET_TYPES):
+            return False, f"company {company_id} has the wrong asset set"
 
     if plan.get("complete") is not True:
         return False, "campaign did not declare completion"
-    return True, "every source row has the requested asset types"
+    return True, "every company has the requested asset types"
